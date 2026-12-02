@@ -295,6 +295,18 @@ def learn_ratio(usage: dict) -> tuple[dict, float | None]:
     return snap, round(new, 2)
 
 
+def log_usage(usage: dict, now: datetime) -> None:
+    """每次執行都把用量印成一行 JSON，之後可用
+    `gh run view <id> --log | grep USAGE_LOG` 收集起來，回歸出 5 小時對週額度的比例。"""
+    row = {"t": now.replace(microsecond=0).isoformat()}
+    for key, short in (("five_hour", "5h"), ("seven_day", "7d"),
+                       ("seven_day_sonnet", "sonnet"), ("seven_day_opus", "opus")):
+        w = usage.get(key) or {}
+        row[short] = w.get("utilization")
+        row[f"{short}_reset"] = w.get("resets_at")
+    print("USAGE_LOG " + json.dumps(row, ensure_ascii=False))
+
+
 def awake_windows(now: datetime, five: dict, reset_dt: datetime | None) -> float:
     """到週重置前，醒著的時間（扣掉 00:00–08:00）最多還能用掉幾個「5 小時用滿」。
     寬鬆估計：只要視窗是在醒著時開始的就算能用滿，所以如果剩餘量比這個還多，就是確定用不完。"""
@@ -634,6 +646,7 @@ def main() -> int:
             }
         else:
             usage = get_usage(get_access_token())
+        log_usage(usage, now)
         # 手動 force 或時段外執行時，就看現在是白天還是晚上
         is_noon = (slot_name(now) or ("noon" if 6 <= now.hour < 18 else "night")) == "noon"
         snapshot, new_ratio = (None, None) if fake else learn_ratio(usage)
